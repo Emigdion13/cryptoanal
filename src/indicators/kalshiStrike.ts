@@ -9,6 +9,7 @@
  * runs some dollars off Coinbase's price, so by default the line moves by the gap measured on the
  * recent strikes: Coinbase's price on the line is then even odds.
  */
+import { isBrti } from '../data/brti'
 import { KALSHI_WINDOW, kalshiState } from '../data/kalshi'
 import { formatCountdown, formatPrice } from '../format'
 import type { Drawing, IndicatorDef } from './types'
@@ -43,7 +44,8 @@ export const kalshiStrike: IndicatorDef = {
     // Past windows only on request: by default the chart shows the strike that counts now.
     if (i.showHistory) for (const w of reply?.history ?? []) windows.set(w.start, w.strike)
     // In Coinbase's terms: the index's strike less how far the index runs over Coinbase.
-    const gap = i.lineUp !== false ? (reply?.basis?.dollars ?? 0) : 0
+    // On a BRTI chart the strike is already in the chart's own prices: nothing to move.
+    const gap = i.lineUp !== false && !isBrti(ctx.product) ? (reply?.basis?.dollars ?? 0) : 0
     const live = reply?.current ?? null
     const current = live ? { ...live, strike: live.strike - gap } : null
     for (const [start, strike] of windows) windows.set(start, strike - gap)

@@ -1,6 +1,7 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import { kalshiPlugin } from './server/kalshi'
+import { brtiPlugin } from './server/brti'
 import { chainlinkPlugin } from './server/chainlink'
 import { phonePlugin } from './server/phone'
 import { polymarketPlugin } from './server/polymarket'
@@ -11,7 +12,7 @@ import { workspacePlugin } from './server/workspace'
 
 export default defineConfig({
   // The phone gate first: requests through Tailscale are checked before any other API sees them.
-  plugins: [react(), phonePlugin(), workspacePlugin(), kalshiPlugin(), polymarketPlugin(), chainlinkPlugin(), tradePlugin(), polyUsPlugin(), forcedFlowPlugin()],
+  plugins: [react(), phonePlugin(), workspacePlugin(), kalshiPlugin(), polymarketPlugin(), chainlinkPlugin(), brtiPlugin(), tradePlugin(), polyUsPlugin(), forcedFlowPlugin()],
   // A fixed port: another port is another origin, with none of the browser's saved state.
   // .ts.net: the iPhone page through Tailscale (server/phone.ts). It listens on localhost only;
   // `tailscale serve` on this computer is the way in.

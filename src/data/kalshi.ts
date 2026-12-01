@@ -3,6 +3,7 @@
  * shows the Kalshi Strike indicator, and shared by every chart of that coin.
  */
 import type { KalshiStrikeReply } from '../../server/kalshi'
+import { underlying } from './chainlink'
 
 export type { KalshiCurrent, KalshiStrikeReply, KalshiWindow } from '../../server/kalshi'
 
@@ -34,7 +35,9 @@ export function kalshiPollDelay(nowMs: number): number {
   return into < 20 || KALSHI_WINDOW - into < 20 ? 2500 : 5000
 }
 
-export function kalshiState(product: string): KalshiState {
+export function kalshiState(chartProduct: string): KalshiState {
+  // An index chart of a coin shows the same market as its Coinbase chart.
+  const product = underlying(chartProduct)
   return (
     watches.get(product)?.state ??
     (KALSHI_PRODUCTS.has(product)
@@ -63,7 +66,8 @@ async function poll(product: string, w: Watch) {
 }
 
 /** Keeps `product`'s strike fresh while anyone watches; `fn` hears every update. */
-export function watchKalshi(product: string, fn: () => void): () => void {
+export function watchKalshi(chartProduct: string, fn: () => void): () => void {
+  const product = underlying(chartProduct)
   if (!KALSHI_PRODUCTS.has(product)) return () => {}
   let w = watches.get(product)
   if (!w) {

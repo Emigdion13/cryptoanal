@@ -1,3 +1,4 @@
+import { isBrti } from './brti'
 import { fetchChainlinkCandles, isChainlink } from './chainlink'
 import { fetchCandles, fetchTrades, PAGE, type Trade } from './coinbase'
 import { TRADE_GRANULARITY } from './intervals'
@@ -297,7 +298,8 @@ export function getCache(product: string, granularity: number): CandleCache {
       key,
       (cache = isChainlink(product)
         ? new ChainlinkCache(product, granularity)
-        : granularity === TRADE_GRANULARITY
+        : // The index has one-second candles of its own; Coinbase's seconds come from its trades.
+          granularity === TRADE_GRANULARITY && !isBrti(product)
           ? new TradeCache(product)
           : new CandleCache(product, granularity)),
     )
