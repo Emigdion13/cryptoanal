@@ -33,6 +33,8 @@ class CoinbaseFeed {
   private reconnectListeners = new Set<() => void>()
   private retry = 0
   private lastMessage = 0
+  /** When Coinbase last sent anything (not reset by reconnecting, unlike `lastMessage`). */
+  private heardAt = 0
   private watchdog: ReturnType<typeof setInterval> | undefined
   private opened = false
 
@@ -51,6 +53,8 @@ class CoinbaseFeed {
     let set = this.handlers.get(key)
     const handler = fn as Handler
     if (!set) {
+      // Silence only counts while someone is listening.
+      if (!this.handlers.size) this.heardAt = Date.now()
       set = new Set()
       this.handlers.set(key, set)
       this.send('subscribe', channel, product)
@@ -66,6 +70,12 @@ class CoinbaseFeed {
         this.send('unsubscribe', channel, product)
       }
     }
+  }
+
+  /** Milliseconds since Coinbase last said anything, while something is subscribed; else 0. */
+  silentFor(now: number): number {
+    if (!this.handlers.size || !this.heardAt) return 0
+    return Math.max(0, now - this.heardAt)
   }
 
   /** Called after the socket comes back, so callers can fill the gap from REST. */
@@ -86,6 +96,7 @@ class CoinbaseFeed {
   private ensure() {
     if (this.ws) return
     const ws = new WebSocket(WS_URL)
+    const created = Date.now()
     this.ws = ws
     ws.onopen = () => {
       this.retry = 0
@@ -101,7 +112,7 @@ class CoinbaseFeed {
       this.opened = true
     }
     ws.onmessage = (event) => {
-      this.lastMessage = Date.now()
+      this.lastMessage = this.heardAt = Date.now()
       this.dispatch(JSON.parse(event.data as string))
     }
     ws.onclose = () => {
@@ -114,9 +125,11 @@ class CoinbaseFeed {
     ws.onerror = () => ws.close()
     clearInterval(this.watchdog)
     this.watchdog = setInterval(() => {
+      if (this.ws !== ws) return
       // Tickers for a handful of products arrive every few seconds; silence means a dead socket.
-      if (this.ws === ws && ws.readyState === WebSocket.OPEN && Date.now() - this.lastMessage > 30000)
-        ws.close()
+      if (ws.readyState === WebSocket.OPEN && Date.now() - this.lastMessage > 30000) ws.close()
+      // A socket can also hang while connecting (after sleep or a network change) and never close.
+      else if (ws.readyState === WebSocket.CONNECTING && Date.now() - created > 15000) ws.close()
     }, 5000)
   }
 
