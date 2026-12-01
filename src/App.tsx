@@ -18,7 +18,7 @@ import { IndicatorSettings } from './ui/IndicatorSettings'
 import { IndicatorsDialog } from './ui/IndicatorsDialog'
 import { IntervalDialog } from './ui/IntervalDialog'
 import { onSaveProblem } from './data/workspace'
-import { useFeedSilent, useServerState } from './data/connection'
+import { useChainlinkProblem, useFeedSilent, useServerState } from './data/connection'
 import { LayoutControls } from './ui/LayoutControls'
 import { LayoutGrid, sizesFor } from './ui/LayoutGrid'
 import { LAYOUT_BY_ID, LAYOUTS } from './ui/layouts'
@@ -63,6 +63,7 @@ export function App() {
   useEffect(() => onSaveProblem(setSaveProblem), [])
   const server = useServerState()
   const feedSilent = useFeedSilent()
+  const chainlinkProblem = useChainlinkProblem()
   const catalog = useCatalog()
   const layout = LAYOUT_BY_ID.get(settings.layout) ?? LAYOUTS[0]
   const count = layout.cells.length
@@ -557,6 +558,10 @@ export function App() {
         ) : feedSilent ? (
           <div className="connection-banner" role="alert">
             Coinbase's price feed has gone quiet, so prices aren't updating. Still trying to reconnect; check your internet connection.
+          </div>
+        ) : chainlinkProblem ? (
+          <div className="connection-banner" role="alert" title={chainlinkProblem}>
+            Polymarket stopped serving Chainlink prices on its open feed, so .CL charts aren't live. The Coinbase charts (BTC-USD…) still are.
           </div>
         ) : null}
         {search && (

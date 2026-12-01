@@ -30,6 +30,81 @@ describe('chainlinkFeed', () => {
   })
 })
 
+describe('chainlinkFeed socket', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+  })
+
+  class FakeSocket {
+    static OPEN = 1
+    static all: FakeSocket[] = []
+    readyState = 0
+    sent: string[] = []
+    onopen: (() => void) | null = null
+    onmessage: ((e: { data: string }) => void) | null = null
+    onclose: (() => void) | null = null
+    onerror: (() => void) | null = null
+    constructor(public url: string) {
+      FakeSocket.all.push(this)
+    }
+    send(text: string) {
+      this.sent.push(text)
+    }
+    open() {
+      this.readyState = 1
+      this.onopen?.()
+    }
+    say(text: string) {
+      this.onmessage?.({ data: text })
+    }
+    close() {
+      if (this.readyState === 3) return
+      this.readyState = 3
+      this.onclose?.()
+    }
+  }
+  const price = (ms: number) => JSON.stringify({ topic: 'crypto_prices_chainlink', type: 'update', payload: { symbol: 'btc/usd', timestamp: ms, value: 1 } })
+  const refusal = JSON.stringify({ body: { message: 'Price topics moved to PolyBolt' }, statusCode: 400 })
+
+  it("backs off on Polymarket's refusal, says why, and only catches charts up once prices come back", () => {
+    vi.useFakeTimers()
+    vi.stubGlobal('WebSocket', FakeSocket)
+    FakeSocket.all = []
+    const caughtUp: number[] = []
+    const offReconnect = chainlinkFeed.onReconnect(() => caughtUp.push(Date.now()))
+    const off = chainlinkFeed.subscribe('CL:BTC-USD', () => {})
+    const first = FakeSocket.all[0]
+    first.open()
+    first.say(price(Date.now()))
+    expect(chainlinkFeed.problem()).toBeNull()
+
+    // The socket drops, the next one is refused: no fast retry, no chart catch-up, a reason.
+    first.close()
+    vi.advanceTimersByTime(1000)
+    const second = FakeSocket.all[1]
+    second.open()
+    second.say(refusal)
+    expect(second.readyState).toBe(3)
+    expect(chainlinkFeed.problem()).toMatch(/PolyBolt/)
+    expect(caughtUp).toEqual([])
+    vi.advanceTimersByTime(60_000)
+    expect(FakeSocket.all).toHaveLength(2)
+
+    // Ten minutes on it asks again; a socket that opens but stays silent still catches nothing up.
+    vi.advanceTimersByTime(10 * 60_000)
+    const third = FakeSocket.all[2]
+    third.open()
+    expect(caughtUp).toEqual([])
+    third.say(price(Date.now()))
+    expect(caughtUp).toHaveLength(1)
+    expect(chainlinkFeed.problem()).toBeNull()
+
+    off()
+    offReconnect()
+  })
+})
+
 describe('ChainlinkCache', () => {
   afterEach(() => vi.unstubAllGlobals())
 
