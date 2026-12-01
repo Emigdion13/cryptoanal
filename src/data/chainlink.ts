@@ -5,7 +5,7 @@
  * history comes from the dev server, which records the socket while it runs (server/chainlink.ts).
  */
 import type { ChainlinkCandlesReply } from '../../server/chainlink'
-import { parseRtds, RTDS_URL } from './rtds'
+import { parseRtds, RTDS_REFUSED_RETRY_MS, RTDS_URL, rtdsRefusal } from './rtds'
 import type { Candle, Product } from './types'
 
 export const CHAINLINK_PREFIX = 'CL:'
@@ -62,6 +62,10 @@ class ChainlinkFeed {
   private lastMessage = 0
   private timer: ReturnType<typeof setInterval> | undefined
   private opened = false
+  /** Whether this socket has passed on a price yet (a socket can open and then say nothing). */
+  private heard = false
+  /** Why Polymarket refused the subscription, while it does. */
+  private refused: string | null = null
 
   subscribe(product: string, fn: Listener): () => void {
     const symbol = rtdsSymbol(product)
@@ -88,9 +92,15 @@ class ChainlinkFeed {
     return () => this.reconnectListeners.delete(fn)
   }
 
+  /** Why Chainlink prices aren't coming, while Polymarket refuses them and a chart wants them. */
+  problem(): string | null {
+    return this.listeners.size ? this.refused : null
+  }
+
   /** Folds in one socket message (exported through `chainlinkFeed` for tests). */
-  dispatch(text: string) {
-    for (const tick of parseRtds(text)) {
+  dispatch(text: string): number {
+    const ticks = parseRtds(text)
+    for (const tick of ticks) {
       const set = this.listeners.get(tick.symbol)
       if (!set) continue
       if (tick.ms <= (this.last.get(tick.symbol) ?? 0)) continue
@@ -98,6 +108,7 @@ class ChainlinkFeed {
       const p: ChainlinkPrice = { product: productOf(tick.symbol), price: tick.value, time: tick.ms / 1000, ms: tick.ms }
       for (const fn of set) fn(p)
     }
+    return ticks.length
   }
 
   private send(symbol: string) {
@@ -117,22 +128,38 @@ class ChainlinkFeed {
     const ws = new WebSocket(RTDS_URL)
     this.ws = ws
     this.lastMessage = Date.now()
+    this.heard = false
+    let refused = false
     ws.onopen = () => {
-      this.retry = 0
       for (const symbol of this.listeners.keys()) this.send(symbol)
-      if (this.opened) for (const fn of this.reconnectListeners) fn()
-      this.opened = true
     }
     ws.onmessage = (event) => {
+      const text = String(event.data)
+      const refusal = rtdsRefusal(text)
+      if (refusal) {
+        refused = true
+        this.refused = refusal
+        ws.close()
+        return
+      }
       this.lastMessage = Date.now()
-      this.dispatch(String(event.data))
+      // Only a socket that passes on prices counts as back: catching the charts up (which reloads
+      // their history) for one that opens and then says nothing would do it every 20 seconds.
+      if (this.dispatch(text) && !this.heard) {
+        this.heard = true
+        this.retry = 0
+        this.refused = null
+        if (this.opened) for (const fn of this.reconnectListeners) fn()
+        this.opened = true
+      }
     }
     ws.onclose = () => {
       if (this.ws !== ws) return
       this.ws = null
       clearInterval(this.timer)
       if (!this.listeners.size) return
-      setTimeout(() => this.ensure(), Math.min(15000, 500 * 2 ** this.retry++))
+      const wait = refused ? RTDS_REFUSED_RETRY_MS : Math.min(15000, 500 * 2 ** this.retry++)
+      setTimeout(() => this.ensure(), wait)
     }
     ws.onerror = () => ws.close()
     clearInterval(this.timer)

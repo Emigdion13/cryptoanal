@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { chainlinkFeed } from './chainlink'
 import { feed } from './socket'
 
 /**
@@ -65,4 +66,14 @@ export function useFeedSilent(): boolean {
     return () => clearInterval(t)
   }, [])
   return silent
+}
+
+/** Why the Chainlink charts aren't live (Polymarket refusing the feed), or null. */
+export function useChainlinkProblem(): string | null {
+  const [problem, setProblem] = useState<string | null>(null)
+  useEffect(() => {
+    const t = setInterval(() => setProblem(chainlinkFeed.problem()), 3_000)
+    return () => clearInterval(t)
+  }, [])
+  return problem
 }

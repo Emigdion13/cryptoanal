@@ -12,7 +12,7 @@ import { appendFile, mkdir, readdir, readFile } from 'node:fs/promises'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { join } from 'node:path'
 import type { Plugin } from 'vite'
-import { parseRtds, RTDS_URL } from '../src/data/rtds'
+import { parseRtds, RTDS_REFUSED_RETRY_MS, RTDS_URL, rtdsRefusal } from '../src/data/rtds'
 
 export { parseRtds, RTDS_URL, type ChainlinkTick } from '../src/data/rtds'
 
@@ -133,6 +133,8 @@ export class ChainlinkRecorder {
   connected = false
   private ws: WebSocket | null = null
   private retry = 0
+  /** Why Polymarket last refused the subscription, so it is logged once rather than every retry. */
+  private refused: string | null = null
   private lastMessage = 0
   private timers: ReturnType<typeof setInterval>[] = []
   private stopped = true
@@ -219,8 +221,8 @@ export class ChainlinkRecorder {
     }
     this.ws = ws
     this.lastMessage = this.now()
+    let refused = false
     ws.onopen = () => {
-      this.retry = 0
       this.connected = true
       // One subscription a coin: each filtered one also sends that coin's last minute.
       ws.send(
@@ -231,8 +233,23 @@ export class ChainlinkRecorder {
       )
     }
     ws.onmessage = (event) => {
+      const text = typeof event.data === 'string' ? event.data : String(event.data)
+      const refusal = rtdsRefusal(text)
+      if (refusal) {
+        // Said once per change, not every reconnect.
+        if (refusal !== this.refused) this.opts.log?.(`chainlink: Polymarket refused the subscription: ${refusal}`)
+        this.refused = refusal
+        refused = true
+        ws.close()
+        return
+      }
       this.lastMessage = this.now()
-      this.ingest(typeof event.data === 'string' ? event.data : String(event.data))
+      // Only prices count as a working socket (one that opens and then says nothing is not).
+      if (parseRtds(text).length) {
+        this.retry = 0
+        this.refused = null
+      }
+      this.ingest(text)
     }
     // Node's socket follows an error with a close by itself; closing it here again recurses.
     ws.onerror = () => {}
@@ -240,13 +257,13 @@ export class ChainlinkRecorder {
       if (this.ws !== ws) return
       this.ws = null
       this.connected = false
-      this.reconnectLater()
+      this.reconnectLater(refused ? RTDS_REFUSED_RETRY_MS : undefined)
     }
   }
 
-  private reconnectLater() {
+  private reconnectLater(wait = Math.min(15_000, 500 * 2 ** this.retry++)) {
     if (this.stopped) return
-    setTimeout(() => this.connect(), Math.min(15_000, 500 * 2 ** this.retry++))
+    setTimeout(() => this.connect(), wait)
   }
 
   private flush(): Promise<void> {

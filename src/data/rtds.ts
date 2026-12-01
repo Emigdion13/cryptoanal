@@ -47,3 +47,22 @@ export function parseRtds(text: string): ChainlinkTick[] {
   const value = finite(p.value)
   return ms !== null && value !== null && value > 0 ? [{ symbol, ms, value }] : []
 }
+
+/**
+ * The socket's refusal, if this message is one: Polymarket answers a subscription it no longer
+ * serves with `{"statusCode":400,"body":{"message":"Price topics moved to PolyBolt..."}}`, then
+ * says nothing more. Retrying straight away cannot help, so callers back off and say why.
+ */
+export function rtdsRefusal(text: string): string | null {
+  if (!text || text[0] !== '{' || !text.includes('statusCode')) return null
+  try {
+    const msg = JSON.parse(text) as { statusCode?: unknown; body?: { message?: unknown } }
+    if (typeof msg.statusCode !== 'number' || msg.statusCode < 400) return null
+    return typeof msg.body?.message === 'string' ? msg.body.message : `refused (${msg.statusCode})`
+  } catch {
+    return null
+  }
+}
+
+/** How long to wait before asking again after a refusal. */
+export const RTDS_REFUSED_RETRY_MS = 10 * 60_000
