@@ -2531,3 +2531,48 @@ button.cw-iv.on:hover {
   color: var(--text);
   background: rgba(255, 255, 255, 0.07);
 }
+/* Says when the page stops being fed (server down or price socket silent) instead of looking frozen. */
+.connection-banner {
+  position: fixed;
+  top: 52px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 130;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: #4a1d22;
+  border: 1px solid var(--down);
+  color: var(--text);
+  padding: 8px 14px;
+  border-radius: 6px;
+  font-size: 13px;
+  line-height: 1.4;
+  width: max-content;
+  max-width: min(560px, calc(100vw - 32px));
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.5);
+}
+.connection-banner.is-back {
+  background: #0f3a33;
+  border-color: var(--up);
+}
+.connection-banner code {
+  font-family: ui-monospace, Menlo, monospace;
+  background: rgba(255, 255, 255, 0.08);
+  padding: 1px 4px;
+  border-radius: 3px;
+  white-space: nowrap;
+}
+.connection-banner button {
+  flex: none;
+  background: transparent;
+  border: 1px solid var(--border);
+  color: var(--text);
+  border-radius: 4px;
+  padding: 2px 8px;
+  font: inherit;
+  cursor: pointer;
+}
+.connection-banner button:hover {
+  background: var(--hover);
+}

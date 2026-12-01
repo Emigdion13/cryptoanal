@@ -18,6 +18,7 @@ import { IndicatorSettings } from './ui/IndicatorSettings'
 import { IndicatorsDialog } from './ui/IndicatorsDialog'
 import { IntervalDialog } from './ui/IntervalDialog'
 import { onSaveProblem } from './data/workspace'
+import { useFeedSilent, useServerState } from './data/connection'
 import { LayoutControls } from './ui/LayoutControls'
 import { LayoutGrid, sizesFor } from './ui/LayoutGrid'
 import { LAYOUT_BY_ID, LAYOUTS } from './ui/layouts'
@@ -60,6 +61,8 @@ export function App() {
   const ws = useWorkspace(settings, update)
   const [saveProblem, setSaveProblem] = useState<string | null>(null)
   useEffect(() => onSaveProblem(setSaveProblem), [])
+  const server = useServerState()
+  const feedSilent = useFeedSilent()
   const catalog = useCatalog()
   const layout = LAYOUT_BY_ID.get(settings.layout) ?? LAYOUTS[0]
   const count = layout.cells.length
@@ -541,6 +544,21 @@ export function App() {
           <ForcedFlowBox product={forcedProduct} ticker={product.ticker} reading={forcedReading} state={forcedFlow} onChange={setForcedFlow} />
         )}
         {saveProblem && <div className="save-toast">{saveProblem}</div>}
+        {server.state === 'lost' ? (
+          <div className="connection-banner" role="alert">
+            Lost the CryptoAnal server, so values aren't updating. Start it again with <code>npm run preview</code>; this page picks back up on its own.
+          </div>
+        ) : server.state === 'back' ? (
+          <div className="connection-banner is-back" role="status">
+            The server is back. Reload to be sure you're on its latest build.
+            <button type="button" onClick={() => location.reload()}>Reload</button>
+            <button type="button" aria-label="Dismiss" onClick={server.dismiss}>×</button>
+          </div>
+        ) : feedSilent ? (
+          <div className="connection-banner" role="alert">
+            Coinbase's price feed has gone quiet, so prices aren't updating. Still trying to reconnect; check your internet connection.
+          </div>
+        ) : null}
         {search && (
           <SymbolSearch
             catalog={catalog}
