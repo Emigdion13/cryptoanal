@@ -1,3 +1,4 @@
+import { brtiFeed, isBrti } from './brti'
 import { chainlinkFeed, isChainlink } from './chainlink'
 
 const WS_URL = 'wss://ws-feed.exchange.coinbase.com'
@@ -49,6 +50,13 @@ class CoinbaseFeed {
           ? (fn as (m: Match) => void)({ product, price: p.price, size: 1, time: p.time, id: p.ms, buy: true })
           : (fn as (t: Ticker) => void)({ product, price: p.price, open24h: NaN }),
       )
+    // BRTI products: CF Benchmarks' index, one price a second from Polymarket US. No volume.
+    if (isBrti(product))
+      return brtiFeed.subscribe(product, (p) =>
+        channel === 'matches'
+          ? (fn as (m: Match) => void)({ product, price: p.price, size: 0, time: p.time, id: p.ms, buy: true })
+          : (fn as (t: Ticker) => void)({ product, price: p.price, open24h: NaN }),
+      )
     const key = `${channel}:${product}`
     let set = this.handlers.get(key)
     const handler = fn as Handler
@@ -82,9 +90,11 @@ class CoinbaseFeed {
   onReconnect(fn: () => void): () => void {
     this.reconnectListeners.add(fn)
     const offChainlink = chainlinkFeed.onReconnect(fn)
+    const offBrti = brtiFeed.onReconnect(fn)
     return () => {
       this.reconnectListeners.delete(fn)
       offChainlink()
+      offBrti()
     }
   }
 

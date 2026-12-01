@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { isBrti } from '../data/brti'
+import { isChainlink } from '../data/chainlink'
 import { describe, type Catalog } from '../data/products'
 import type { Product } from '../data/types'
 import { CoinLogo } from './common'
@@ -120,9 +122,10 @@ export function SymbolSearch({ catalog, title, initial, onPick, onClose }: Props
                 <Highlight text={p.ticker} query={q} />
               </span>
               <span className="search-desc">{describe(catalog, p)}</span>
-              <span className="search-type">spot crypto</span>
+              <span className="search-type">{isBrti(p.id) ? 'index' : 'spot crypto'}</span>
               <span className="search-exchange">
-                COINBASE <span className="exchange-logo">C</span>
+                {isBrti(p.id) ? 'POLYMARKET US' : isChainlink(p.id) ? 'POLYMARKET' : 'COINBASE'}{' '}
+                <span className="exchange-logo">{isBrti(p.id) || isChainlink(p.id) ? 'P' : 'C'}</span>
               </span>
             </div>
           ))}

@@ -14,8 +14,8 @@ export const CHAINLINK_PREFIX = 'CL:'
 export const CHAINLINK_PRODUCTS = ['CL:BTC-USD', 'CL:ETH-USD', 'CL:SOL-USD', 'CL:XRP-USD'] as const
 
 export const isChainlink = (id: string) => id.startsWith(CHAINLINK_PREFIX)
-/** `CL:BTC-USD` → `BTC-USD`; anything else as it is. */
-export const underlying = (id: string) => (isChainlink(id) ? id.slice(CHAINLINK_PREFIX.length) : id)
+/** The coin's Coinbase product behind a reference-price product: `CL:BTC-USD` or `BRTI:BTC-USD` → `BTC-USD`; anything else as it is. */
+export const underlying = (id: string) => id.replace(/^(CL|BRTI):/, '')
 /** `CL:BTC-USD` → `btc/usd`, the socket's spelling. */
 export const rtdsSymbol = (id: string) => underlying(id).replace('-', '/').toLowerCase()
 const productOf = (symbol: string) => `${CHAINLINK_PREFIX}${symbol.replace('/', '-').toUpperCase()}`

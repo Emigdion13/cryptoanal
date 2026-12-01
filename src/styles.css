@@ -848,9 +848,10 @@ button {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  width: 104px;
+  width: 128px;
   justify-content: flex-end;
   font-size: 13px;
+  white-space: nowrap;
 }
 .exchange-logo {
   display: inline-grid;

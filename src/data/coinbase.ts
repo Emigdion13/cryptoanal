@@ -1,3 +1,4 @@
+import { brtiProduct, fetchBrtiCandles, isBrti } from './brti'
 import { chainlinkProduct, fetchChainlinkCandles, isChainlink } from './chainlink'
 import type { Candle, Product } from './types'
 
@@ -37,6 +38,8 @@ export async function fetchCandles(
 ): Promise<Candle[]> {
   // Chainlink products: the dev server's recording of Polymarket's feed.
   if (isChainlink(product)) return (await fetchChainlinkCandles(product, granularity, start, end)).candles
+  // BRTI products: CF Benchmarks' index through Polymarket US.
+  if (isBrti(product)) return fetchBrtiCandles(product, granularity, start, end)
   const rows = await getJson<number[][]>(
     `/products/${product}/candles?granularity=${granularity}&start=${iso(start)}&end=${iso(end)}`,
   )
@@ -91,6 +94,7 @@ function decimals(increment: string): number {
 
 export function productFromId(id: string, increment = '0.01'): Product {
   if (isChainlink(id)) return chainlinkProduct(id)
+  if (isBrti(id)) return brtiProduct(id)
   const [base, quote] = id.split('-')
   return { id, base, quote, ticker: base + quote, precision: decimals(increment) }
 }
